@@ -255,7 +255,7 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="view" id="mSettings" hidden>
       <h2>Settings</h2>
       <div class="setrow"><span>Sound</span><button class="btn ghost" id="muteBtn">Sound: on</button></div>
-      <div class="setrow"><label for="sensIn">Mouse sensitivity</label><input type="range" id="sensIn" min="0.4" max="2.5" step="0.1"></div>
+      <div class="setrow"><label for="sensIn">Sensitivity (mouse and plane)</label><input type="range" id="sensIn" min="0.4" max="2.5" step="0.1"></div>
       <div class="setrow"><span>Saved progress</span><button class="btn ghost" id="resetBtn">Reset progress</button></div>
       <div class="row"><button class="btn ghost" data-view="mHome">Back</button></div>
     </div>
@@ -1357,7 +1357,7 @@ function spawnPlane(){
   const side=ri(0,3),o=plane.obj;
   const pts=[[-200,H/2],[W+200,H/2],[W/2,-200],[W/2,H+200]];
   o.position.set(pts[side][0],420,pts[side][1]);o.quaternion.identity();o.lookAt(W/2,420,H/2);
-  plane.speed=170;G.thr=.5;o.visible=G.role==='bomber';G.planeHP=100;applyPlaneSkin(o.children[0],save.skins.plane);
+  plane.speed=170;G.thr=.5;o.visible=G.role==='bomber';G.planeHP=100;plane.ci=null;applyPlaneSkin(o.children[0],save.skins.plane);
 }
 const aim={x:0,z:0,ok:false,t:0};
 function updatePlane(dt){
@@ -1365,7 +1365,10 @@ function updatePlane(dt){
   if(G.planeDown>0){G.planeDown-=dt;if(G.planeDown<=0){spawnPlane();G.arm=Math.max(G.arm,2);banner('New plane on station','','var(--amber)',1.5)}aimRing.visible=aimDot.visible=false;return}
   const o=plane.obj,k=a=>keys.has(a)?1:0;
   const pitch=k('s')+k('arrowdown')-k('w')-k('arrowup'),roll=k('d')+k('arrowright')-k('a')-k('arrowleft'),yaw=k('q')-k('e');
-  o.rotateX(-pitch*1.05*dt);o.rotateZ(roll*2.1*dt);o.rotateY(yaw*.55*dt);
+  // stick inputs ease in and out instead of snapping to full rate, so a quick tap is a small correction
+  const ci=plane.ci||(plane.ci={p:0,r:0,y:0}),ease=Math.min(1,dt*4.5),fs=.75+.25*save.sens;
+  ci.p+=(pitch-ci.p)*ease;ci.r+=(roll-ci.r)*ease;ci.y+=(yaw-ci.y)*ease;
+  o.rotateX(-ci.p*.85*fs*dt);o.rotateZ(ci.r*1.6*fs*dt);o.rotateY(ci.y*.45*fs*dt);
   if(G.mode==='storm'&&storm.interf>0){o.rotateZ(Math.sin(performance.now()/90)*1.4*dt);o.rotateX(Math.sin(performance.now()/130)*.5*dt)}
   RIGHTX.set(1,0,0).applyQuaternion(o.quaternion);
   if(!roll)o.rotateZ(-RIGHTX.y*1.3*dt);
@@ -2210,7 +2213,7 @@ cv.addEventListener('mousedown',e=>{
 addEventListener('mouseup',()=>{dragging=false;G.firing=false});
 addEventListener('mousemove',e=>{
   if(G.role!=='person'||G.phase!=='play'||G.paused)return;
-  if(document.pointerLockElement===cv||dragging){G.yaw-=e.movementX*.0024*save.sens;G.pitch=clamp(G.pitch-e.movementY*.0024*save.sens,-1.35,1.35)}
+  if(document.pointerLockElement===cv||dragging){G.yaw-=e.movementX*.0017*save.sens;G.pitch=clamp(G.pitch-e.movementY*.0017*save.sens,-1.35,1.35)}
 });
 cv.addEventListener('wheel',e=>{if(G.phase==='play'&&G.role==='bomber'){e.preventDefault();G.wsel=(G.wsel+(e.deltaY>0?1:-1)+4)%4}},{passive:false});
 // ---------- online play (Multiplayer Agent) ----------
