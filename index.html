@@ -122,6 +122,24 @@ h2{margin:0;font-size:clamp(24px,4.5vw,34px);line-height:1.05;text-wrap:balance}
 #sWait{white-space:normal}
 .chk{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--fg)}
 .chk input{accent-color:var(--amber);width:16px;height:16px}
+.skinwrap{position:relative;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 40%,#1d2731,#0a0d10 75%)}
+#skinPrev{display:block;width:100%;height:190px}
+.prevcap{position:absolute;left:10px;bottom:8px;font:12px var(--mono);color:var(--dim)}
+.holiday{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid var(--amber);background:rgba(255,184,77,.07);padding:12px 14px}
+.holiday>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.holiday b{font-size:22px;letter-spacing:.04em;color:var(--amber)}
+.skingrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.skin{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);background:rgba(255,255,255,.02);cursor:pointer;min-width:0}
+.skin:hover{border-color:#43525e}.skin:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.skin.on{border-color:var(--ok);background:rgba(111,216,162,.06)}
+.skin b{font-size:14px;line-height:1.2}
+.skin .btn{padding:6px 10px;font-size:13px;margin-top:auto}
+.chips{display:flex;gap:4px}.chips i{width:16px;height:16px;border:1px solid rgba(255,255,255,.25)}
+.swatches{display:flex;flex-wrap:wrap;gap:6px}
+.sw{width:44px;height:44px;border:2px solid var(--line);cursor:pointer;display:flex;align-items:flex-end;justify-content:center;font:600 10px var(--mono);color:#fff;text-shadow:0 0 3px #000,0 0 2px #000;padding:0 0 3px}
+.sw.on{border-color:var(--fg);outline:2px solid var(--ok);outline-offset:1px}
+.sw.locked{opacity:.45}
+.sw:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
 .plist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .plist li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line);font:14px var(--mono)}
 .plist li em{font-style:normal;color:var(--dim);font-size:12px}
@@ -182,6 +200,7 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="navgrid">
         <button class="btn ghost online" data-view="mOnline">Online</button>
         <button class="btn ghost" data-view="mShop">Shop</button>
+        <button class="btn ghost" data-view="mSkins">Skins</button>
         <button class="btn ghost" data-view="mHow">How to play</button>
         <button class="btn ghost" data-view="mSettings">Settings</button>
       </div>
@@ -195,6 +214,22 @@ a.btn{text-decoration:none;display:inline-block}
       <div class="lbl">On the ground</div><div class="shoplist" id="shopPerson"></div>
       <div class="lbl">In the plane</div><div class="shoplist" id="shopBomber"></div>
       <div class="row"><button class="btn ghost" id="shopBack">Back</button></div>
+    </div>
+    <div class="view" id="mSkins" hidden>
+      <h2>Skins</h2>
+      <div class="skinwrap"><canvas id="skinPrev"></canvas><div class="prevcap" id="prevCap"></div></div>
+      <div class="holiday">
+        <div><div class="lbl" id="holLbl"></div><b id="holName"></b><span class="small" id="holLeft"></span></div>
+        <button class="btn" id="holBundle"></button>
+      </div>
+      <div class="skingrid" id="holGrid"></div>
+      <div class="lbl">Your planes</div><div class="skingrid" id="planeGrid"></div>
+      <div class="lbl">Shirt</div><div class="swatches" id="shirtRow"></div>
+      <div class="lbl">Pants</div><div class="swatches" id="pantsRow"></div>
+      <div class="lbl">Hats</div><div class="skingrid" id="hatGrid"></div>
+      <p class="status" id="skinMsg" aria-live="polite"></p>
+      <p class="small">Online, everyone sees your plane, shirt, pants and hat, so friends can pick you out of the crowd. Team keeps the colour the server gives you. A new holiday bundle comes every month.</p>
+      <div class="row"><button class="btn ghost" data-view="mHome">Back</button></div>
     </div>
     <div class="view" id="mOnline" hidden>
       <h2>Online</h2>
@@ -374,7 +409,7 @@ const ITEMS={
 const ROLE_ITEMS={person:['sheet','seeds','drink'],bomber:['sweep','godspeed']};
 const WIN_PAY={bomber:60,clear:40,person:80};
 const SAVE_KEY='spirit3d-save';
-function freshSave(){const d={money:100,inv:{},best:0,stats:{rounds:0,wins:0,kills:0,escapes:0,crashes:0,groundLosses:0},muted:false,sens:1,ai:{cash:0,inv:{sweep:0,godspeed:0}}};for(const k in ITEMS)d.inv[k]=0;return d}
+function freshSave(){const d={money:100,inv:{},best:0,stats:{rounds:0,wins:0,kills:0,escapes:0,crashes:0,groundLosses:0},muted:false,sens:1,ai:{cash:0,inv:{sweep:0,godspeed:0}},skins:{owned:{plane:['stealth'],hat:['none'],shirt:[],pants:[]},plane:'stealth',hat:'none',shirt:null,pants:null}};for(const k in ITEMS)d.inv[k]=0;return d}
 const save=freshSave();
 try{const s=JSON.parse(store.get(SAVE_KEY,'null'));if(s&&typeof s==='object'){
   save.money=Math.max(0,Math.floor(+s.money||0));for(const k in ITEMS)save.inv[k]=Math.max(0,Math.floor(+(s.inv&&s.inv[k])||0));
@@ -1084,7 +1119,7 @@ function startRound(){
     const walkers=NET.humans.filter(h=>h[0]!==NET.roundBomber);
     let n=npcCount(NET.npc,walkers.length);if(n+walkers.length===0)n=4;
     for(let i=0;i<n;i++)people.push(makePerson('ai'));
-    walkers.forEach((h,i)=>{const me=h[0]===NET.mySid,p=makePerson(me?'local':'ai-shell');p.sid=h[0];p.name=h[1];p.shirt=HUMAN_SHIRTS[i%HUMAN_SHIRTS.length];setShirt(p);if(!me)p.remote=true;people.push(p);if(me){player=p;p.g.visible=false}});
+    walkers.forEach((h,i)=>{const me=h[0]===NET.mySid,p=makePerson(me?'local':'ai-shell');p.sid=h[0];p.name=h[1];applyLook(p,lookOf(h[0],i));if(!me)p.remote=true;people.push(p);if(me){player=p;p.g.visible=false}});
     if(player){G.yaw=rand(0,6.28);G.pitch=0}
   }else{
     const n=G.role==='bomber'?14:10;
@@ -1165,19 +1200,164 @@ function buildWing(){
   const s=new T.Shape();
   s.moveTo(0,24);s.lineTo(44,-8);s.lineTo(44,-12);s.lineTo(32,-20);s.lineTo(20,-12);s.lineTo(9,-20);s.lineTo(0,-13);s.lineTo(-9,-20);s.lineTo(-20,-12);s.lineTo(-32,-20);s.lineTo(-44,-12);s.lineTo(-44,-8);s.lineTo(0,24);
   const geo=new T.ExtrudeGeometry(s,{depth:2.4,bevelEnabled:true,bevelThickness:.8,bevelSize:.8,bevelSegments:1});geo.rotateX(Math.PI/2);geo.translate(0,1.2,0);
-  const g=new T.Group();g.add(new T.Mesh(geo,M_plane));
-  const hump=new T.Mesh(SPH,M_plane);hump.scale.set(7,2.6,14);hump.position.set(0,.8,4);g.add(hump);
-  for(const x of [-9,-4,4,9]){const e=new T.Mesh(BOX,M_engine);e.scale.set(3,1.2,1);e.position.set(x,1.6,-13);g.add(e)}
+  const g=new T.Group(),body=new T.Mesh(geo,M_plane);body.userData.k='body';g.add(body);
+  const hump=new T.Mesh(SPH,M_plane);hump.scale.set(7,2.6,14);hump.position.set(0,.8,4);hump.userData.k='hump';g.add(hump);
+  for(const x of [-9,-4,4,9]){const e=new T.Mesh(BOX,M_engine);e.scale.set(3,1.2,1);e.position.set(x,1.6,-13);e.userData.k='engine';g.add(e)}
+  dressWing(g);g.userData.skin='stealth';
   return g;
 }
 const plane={obj:new T.Object3D(),speed:170};plane.obj.add(buildWing());scene.add(plane.obj);
 const aiPlane=buildWing();aiPlane.scale.setScalar(1.3);scene.add(aiPlane);aiPlane.visible=false;
+// ---------- skins: plane paint jobs (monthly holiday bundles), outfits and hats ----------
+// b body · t trim (leading edges + spine) · u hump · e engine glow · l lights along the wing
+const PLANE_SKINS={
+  stealth:{name:'Stealth',b:'#2a2e35',t:'#353a42',u:'#2a2e35',e:'#5a2a0a'},
+  midnight:{name:'Midnight Gold',b:'#14161c',t:'#d4af37',u:'#1d2028',e:'#ffcf5a',l:['#ffd86b']},
+  confetti:{name:'Confetti',b:'#5b2a86',t:'#ff4fd8',u:'#3dffb0',e:'#ff4fd8',l:['#ff4fd8','#3dffb0','#ffe14d','#00d1ff']},
+  sparkler:{name:'Sparkler',b:'#1a2a55',t:'#e8e8e8',u:'#1a2a55',e:'#ffffff',l:['#ffffff','#ffe9a8']},
+  sweetheart:{name:'Sweetheart',b:'#e0507a',t:'#ffffff',u:'#ff9ab8',e:'#ff2a5a'},
+  cupid:{name:'Cupid',b:'#f2e6ea',t:'#ff5a8a',u:'#ffffff',e:'#ff7aa0',l:['#ff5a8a']},
+  rose:{name:'Red Rose',b:'#7a0f22',t:'#2f5a2a',u:'#a3172f',e:'#ff3048'},
+  shamrock:{name:'Shamrock',b:'#1f7a3a',t:'#e8e8e8',u:'#2a9a4a',e:'#5aff7a'},
+  potogold:{name:"Pot o' Gold",b:'#145a2a',t:'#e0b030',u:'#e0b030',e:'#ffd040',l:['#ffd040']},
+  clover:{name:'Lucky Clover',b:'#8fd06a',t:'#2a6a2a',u:'#5aa040',e:'#b6ff3b'},
+  pastel:{name:'Pastel Egg',b:'#a8d8f0',t:'#f7b8d0',u:'#fff1a8',e:'#c8a8ff'},
+  bunny:{name:'Bunny Tail',b:'#f3f0ec',t:'#f7b8d0',u:'#ffffff',e:'#ff9ac0'},
+  chick:{name:'Spring Chick',b:'#ffe14d',t:'#ff9f1c',u:'#fff1a8',e:'#ffb000'},
+  fiesta:{name:'Fiesta',b:'#1f8a4a',t:'#d63a3a',u:'#f3f0ec',e:'#ffcf3a',l:['#d63a3a','#ffffff','#1f8a4a']},
+  picado:{name:'Papel Picado',b:'#ff4fd8',t:'#00d1ff',u:'#ffe14d',e:'#ff6b6b',l:['#ff4fd8','#00d1ff','#ffe14d','#b6ff3b']},
+  marigold:{name:'Marigold',b:'#ff9f1c',t:'#8b2a1a',u:'#ffc23d',e:'#ff7a00'},
+  rainbow:{name:'Rainbow',b:'#f3f0ec',t:'#ff3b3b',u:'#2d5bff',e:'#a77bff',l:['#ff3b3b','#ff9f1c','#ffe14d','#3dff6a','#2d8bff','#a77bff']},
+  sunburst:{name:'Sunburst',b:'#ffb000',t:'#ff5a1f',u:'#ffe14d',e:'#ff6a00'},
+  lagoon:{name:'Lagoon',b:'#1fb5b0',t:'#f3f0ec',u:'#0f7f9a',e:'#3dfff0'},
+  oldglory:{name:'Old Glory',b:'#1c2c6a',t:'#d63a3a',u:'#f3f0ec',e:'#ffffff',l:['#ffffff']},
+  firecracker:{name:'Firecracker',b:'#c8202a',t:'#ffe14d',u:'#1c2c6a',e:'#ffb000',l:['#ffe14d','#ffffff']},
+  liberty:{name:'Liberty',b:'#5fa89a',t:'#e0c070',u:'#7fc0b0',e:'#ffd070'},
+  schoolbus:{name:'School Bus',b:'#f5c000',t:'#1b1b1b',u:'#f5c000',e:'#ff3a3a'},
+  chalkboard:{name:'Chalkboard',b:'#24402e',t:'#f0f0e8',u:'#5a3a22',e:'#f0f0e8'},
+  pencil:{name:'No. 2 Pencil',b:'#ffb000',t:'#ff8fa0',u:'#c8c8c8',e:'#ff8fa0'},
+  steel:{name:'Ironworker',b:'#6a7078',t:'#ffcc00',u:'#4a5058',e:'#ffcc00',l:['#ffcc00']},
+  harvest:{name:'Harvest Moon',b:'#b8641e',t:'#ffd070',u:'#8a3a14',e:'#ffb040'},
+  maple:{name:'Maple Leaf',b:'#c8321e',t:'#ff9f1c',u:'#7a1a10',e:'#ff7a20'},
+  pumpkin:{name:'Jack-o-Lantern',b:'#e86a10',t:'#1b1b1b',u:'#2f6b2a',e:'#ffb000',l:['#ffb000']},
+  ghost:{name:'Ghost',b:'#e8eef0',t:'#9ab0b8',u:'#ffffff',e:'#9fffff',l:['#9fffff']},
+  witch:{name:"Witch's Brew",b:'#3a1a5a',t:'#6aff3a',u:'#1b1b1b',e:'#6aff3a',l:['#6aff3a','#a77bff']},
+  turkey:{name:'Turkey',b:'#6a3a1a',t:'#c8321e',u:'#b8641e',e:'#ffb040'},
+  cranberry:{name:'Cranberry',b:'#8a1028',t:'#e8e8e8',u:'#b8203a',e:'#ff4060'},
+  pie:{name:'Pumpkin Pie',b:'#e09040',t:'#f3e6c8',u:'#b86a28',e:'#ffc070'},
+  candycane:{name:'Candy Cane',b:'#f3f0ec',t:'#d6202a',u:'#d6202a',e:'#ff3040',l:['#d6202a','#ffffff']},
+  evergreen:{name:'Evergreen',b:'#1f5a2e',t:'#d6202a',u:'#2a7a3a',e:'#ffd040',l:['#ff3040','#ffd040','#3d8bff','#3dff6a']},
+  frost:{name:'Frostbite',b:'#cfe8f5',t:'#ffffff',u:'#9fd0ea',e:'#9fe8ff',l:['#ffffff','#9fe8ff']},
+};
+// hats: parts are [shape, colour ('S' = your shirt colour), position from the head's centre, scale, rotation]
+const HATS={
+  none:{name:'No hat',price:0,p:[]},
+  cap:{name:'Ball cap',price:30,p:[['sph','S',[0,.35,0],[1.13,.62,1.13]],['box','S',[0,.36,1.05],[1.5,.12,1.0]]]},
+  beanie:{name:'Beanie',price:30,p:[['sph','S',[0,.4,0],[1.16,.8,1.16]],['sph','#f3f0ec',[0,1.2,0],[.38,.38,.38]]]},
+  cowboy:{name:'Cowboy hat',price:40,p:[['cyl','#7a4a22',[0,.62,0],[3.8,.14,3.8]],['cyl','#7a4a22',[0,1.1,0],[1.9,1.0,1.9]],['cyl','#3a2412',[0,.8,0],[1.95,.22,1.95]]]},
+  tophat:{name:'Top hat',price:45,p:[['cyl','#1b1b1b',[0,.75,0],[2.8,.12,2.8]],['cyl','#1b1b1b',[0,1.75,0],[1.7,2.0,1.7]],['cyl','S',[0,1.0,0],[1.75,.35,1.75]]]},
+  halo:{name:'Halo',price:90,p:[['ring','#fff3a0',[0,1.9,0],[1.2,1.2,1.2]]]},
+  crown:{name:'Crown',price:120,p:[['cyl','#e0b030',[0,1.0,0],[1.9,.55,1.9]],
+    ...[0,1,2,3,4].map(i=>['cone','#e0b030',[Math.sin(i*1.2566)*.82,1.5,Math.cos(i*1.2566)*.82],[.38,.6,.38]]),['sph','#d6202a',[0,1.0,.95],[.2,.2,.12]]]},
+  party:{name:'Party hat',holiday:true,p:[['cone','#ffd040',[0,1.95,0],[1.4,2.2,1.4]],['sph','#ff4fd8',[0,3.1,0],[.32,.32,.32]]]},
+  hearts:{name:'Heart boppers',holiday:true,p:[['box','#d6202a',[0,1.02,0],[2.3,.16,.3]],['box','#1b1b1b',[.45,1.55,0],[.08,1,.08]],['box','#1b1b1b',[-.45,1.55,0],[.08,1,.08]],['sph','#ff2a5a',[.45,2.15,0],[.38,.32,.2]],['sph','#ff2a5a',[-.45,2.15,0],[.38,.32,.2]]]},
+  leprechaun:{name:'Leprechaun hat',holiday:true,p:[['cyl','#1f7a3a',[0,.75,0],[2.8,.12,2.8]],['cyl','#1f7a3a',[0,1.6,0],[1.75,1.7,1.75]],['cyl','#1b1b1b',[0,1.0,0],[1.8,.35,1.8]],['box','#e0b030',[0,1.0,.9],[.5,.4,.08]]]},
+  bunny:{name:'Bunny ears',holiday:true,p:[['box','#f3f0ec',[.5,1.95,0],[.42,1.9,.2],[0,0,-.15]],['box','#f3f0ec',[-.5,1.95,0],[.42,1.9,.2],[0,0,.15]],['box','#f7b8d0',[.5,1.95,.07],[.22,1.5,.12],[0,0,-.15]],['box','#f7b8d0',[-.5,1.95,.07],[.22,1.5,.12],[0,0,.15]]]},
+  flowers:{name:'Flower crown',holiday:true,p:[0,1,2,3,4,5,6,7].map(i=>['sph',['#ff4fd8','#ffe14d','#ff6b6b','#a77bff'][i%4],[Math.sin(i*.785)*.95,.75,Math.cos(i*.785)*.95],[.32,.32,.32]])},
+  rainbow:{name:'Rainbow beanie',holiday:true,p:[['cyl','#ff3b3b',[0,.5,0],[2.3,.3,2.3]],['cyl','#ffb000',[0,.78,0],[2.05,.28,2.05]],['cyl','#3dcf6a',[0,1.03,0],[1.65,.26,1.65]],['cyl','#2d8bff',[0,1.25,0],[1.05,.22,1.05]]]},
+  startop:{name:'Star-spangled top hat',holiday:true,p:[['cyl','#1c2c6a',[0,.75,0],[2.8,.12,2.8]],['cyl','#f3f0ec',[0,1.75,0],[1.7,2.0,1.7]],['cyl','#d6202a',[0,1.0,0],[1.75,.35,1.75]],['cyl','#1c2c6a',[0,2.7,0],[1.75,.15,1.75]]]},
+  grad:{name:'Grad cap',holiday:true,p:[['cyl','#1b1b1b',[0,.85,0],[1.9,.5,1.9]],['box','#1b1b1b',[0,1.15,0],[2.6,.14,2.6]],['box','#ffd040',[1.1,.75,0],[.1,.8,.1]]]},
+  hardhat:{name:'Hard hat',holiday:true,p:[['sph','#ffcc00',[0,.35,0],[1.22,.78,1.22]],['cyl','#ffcc00',[0,.4,0],[2.7,.1,2.7]],['box','#ffcc00',[0,.9,0],[.25,.25,2.2]]]},
+  witch:{name:'Witch hat',holiday:true,p:[['cyl','#1b1b1b',[0,.6,0],[3.4,.1,3.4]],['cone','#1b1b1b',[0,2.0,-.15],[1.9,2.9,1.9],[-.25,0,0]],['cyl','#6a2a9a',[0,.85,0],[1.85,.3,1.85]]]},
+  pilgrim:{name:'Pilgrim hat',holiday:true,p:[['cyl','#1b1b1b',[0,.75,0],[2.8,.12,2.8]],['cyl','#1b1b1b',[0,1.6,0],[1.75,1.7,1.75]],['cyl','#3a2412',[0,1.0,0],[1.8,.35,1.8]],['box','#e0b030',[0,1.0,.9],[.5,.4,.08]]]},
+  santa:{name:'Santa hat',holiday:true,p:[['cyl','#f3f0ec',[0,.6,0],[2.25,.4,2.25]],['cone','#d6202a',[0,1.75,-.2],[2.0,2.2,2.0],[-.45,0,0]],['sph','#f3f0ec',[0,2.6,-.95],[.38,.38,.38]]]},
+};
+const HOLIDAYS=[
+  {h:'New Year',planes:['midnight','confetti','sparkler'],hat:'party'},
+  {h:"Valentine's Day",planes:['sweetheart','cupid','rose'],hat:'hearts'},
+  {h:"St. Patrick's Day",planes:['shamrock','potogold','clover'],hat:'leprechaun'},
+  {h:'Easter',planes:['pastel','bunny','chick'],hat:'bunny'},
+  {h:'Cinco de Mayo',planes:['fiesta','picado','marigold'],hat:'flowers'},
+  {h:'Pride Month',planes:['rainbow','sunburst','lagoon'],hat:'rainbow'},
+  {h:'Fourth of July',planes:['oldglory','firecracker','liberty'],hat:'startop'},
+  {h:'Back to School',planes:['schoolbus','chalkboard','pencil'],hat:'grad'},
+  {h:'Labor Day',planes:['steel','harvest','maple'],hat:'hardhat'},
+  {h:'Halloween',planes:['pumpkin','ghost','witch'],hat:'witch'},
+  {h:'Thanksgiving',planes:['turkey','cranberry','pie'],hat:'pilgrim'},
+  {h:'Christmas',planes:['candycane','evergreen','frost'],hat:'santa'},
+];
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const SKIN_PRICE={plane:60,holidayHat:40,bundle:170,shirt:15,pants:10};
+const LOOK_SHIRTS=['#ff9f1c','#00d1ff','#ff4fd8','#b6ff3b','#f5f5f5','#a77bff','#ff3b3b','#3dffb0','#ffe14d','#1b1b1b','#2d5bff','#8b4513'];
+const LOOK_PANTS=['#2b3446','#3a3a3a','#e8e8e8','#7a1f1f','#2f6b3a','#c9a35a','#5b2a86','#ff9f1c'];
+const HEX=/^#[0-9a-f]{6}$/;
+let monthOverride=null;
+const curMonth=()=>monthOverride!=null?monthOverride:new Date().getMonth();
+const holidayItems=()=>{const hd=HOLIDAYS[curMonth()];return[...hd.planes.map(id=>['plane',id]),['hat',hd.hat]]};
+// saved skins: what you own and what you wear
+(function loadSkins(){
+  const k={owned:{plane:['stealth'],hat:['none'],shirt:[],pants:[]},plane:'stealth',hat:'none',shirt:null,pants:null};
+  try{const s=JSON.parse(store.get(SAVE_KEY,'null'));const o=s&&s.skins;if(o&&typeof o==='object'){
+    const own=o.owned||{};
+    for(const id of own.plane||[])if(PLANE_SKINS[id]&&!k.owned.plane.includes(id))k.owned.plane.push(id);
+    for(const id of own.hat||[])if(HATS[id]&&!k.owned.hat.includes(id))k.owned.hat.push(id);
+    for(const c of own.shirt||[])if(LOOK_SHIRTS.includes(c)&&!k.owned.shirt.includes(c))k.owned.shirt.push(c);
+    for(const c of own.pants||[])if(LOOK_PANTS.includes(c)&&!k.owned.pants.includes(c))k.owned.pants.push(c);
+    if(k.owned.plane.includes(o.plane))k.plane=o.plane;if(k.owned.hat.includes(o.hat))k.hat=o.hat;
+    if(k.owned.shirt.includes(o.shirt))k.shirt=o.shirt;if(k.owned.pants.includes(o.pants))k.pants=o.pants;
+  }}catch(e){}
+  save.skins=k;
+})();
+const ownsSkin=(kind,id)=>kind==='plane'?save.skins.owned.plane.includes(id):save.skins.owned.hat.includes(id);
+// plane paint
+const planeMat=(c,flat)=>cmat('pl'+c+(flat?'f':''),()=>lam(c,'#4a4a4a',0,0,flat?{flatShading:true}:undefined));
+const engMat=c=>cmat('pe'+c,()=>lam('#2a1c12','#ffffff',c,'#ffffff'));
+const bulbMat=c=>cmat('pb'+c,()=>bas(c,'#dcdcdc'));
+function dressWing(g){
+  // trim along both leading edges and down the spine, plus a string of lights on the leading edges
+  for(const sx of [1,-1]){
+    const tr=new T.Mesh(BOX,M_plane);tr.position.set(sx*21.5,1.9,7.2);tr.scale.set(52,.5,2.2);tr.rotation.y=Math.atan2(32,sx*44);tr.userData.k='trim';g.add(tr);
+    for(let i=0;i<6;i++){const f=(i+.7)/6.4,b=new T.Mesh(SPH,M_plane);b.position.set(sx*44*f,2.35,24-32*f-.3);b.scale.setScalar(.62);b.userData.k='bulb';b.userData.i=i+(sx>0?0:6);b.visible=false;g.add(b)}
+  }
+  const sp=new T.Mesh(BOX,M_plane);sp.position.set(0,1.75,5.5);sp.scale.set(1.8,.5,37);sp.userData.k='trim';g.add(sp);
+}
+function applyPlaneSkin(g,id){
+  const s=PLANE_SKINS[id]||PLANE_SKINS.stealth;if(g.userData.skin===id)return;g.userData.skin=id;
+  g.traverse(m=>{if(!m.isMesh)return;const k=m.userData.k;
+    if(k==='body')m.material=planeMat(s.b,true);else if(k==='hump')m.material=planeMat(s.u,true);else if(k==='trim')m.material=planeMat(s.t);
+    else if(k==='engine')m.material=engMat(s.e);else if(k==='bulb'){m.visible=!!s.l;if(s.l)m.material=bulbMat(s.l[m.userData.i%s.l.length])}});
+}
+// hats and outfits
+const HAT_GEO={box:BOX,sph:SPH,cyl:new T.CylinderGeometry(.5,.5,1,16),cone:new T.CylinderGeometry(0,.5,1,12),ring:new T.RingGeometry(.8,1,32)};
+const hatMat=c=>cmat('h'+c,()=>lam(c,'#3a3a3a',0,0,{side:T.DoubleSide}));
+const haloMat=c=>cmat('hl'+c,()=>bas(c,'#ffffff',{side:T.DoubleSide}));
+function setHat(p,id){
+  if(!p.hatG){p.hatG=new T.Group();p.hatG.position.y=7.2;p.g.add(p.hatG)}
+  while(p.hatG.children.length)p.hatG.remove(p.hatG.children[0]);
+  const h=HATS[id];if(!h)return;
+  for(const [shape,col,pos,sc,rot] of h.p){
+    const c=col==='S'?p.shirt:col,m=new T.Mesh(HAT_GEO[shape],shape==='ring'?haloMat(c):hatMat(c));
+    m.position.set(pos[0],pos[1],pos[2]);m.scale.set(sc[0],sc[1],sc[2]);if(shape==='ring')m.rotation.x=-Math.PI/2;if(rot)m.rotation.set(rot[0],rot[1],rot[2]);p.hatG.add(m);
+  }
+}
+function applyLook(p,look){
+  if(look.shirt){p.shirt=look.shirt;setShirt(p)}
+  if(look.pants){p.pants=look.pants;const m=pantsMat(p.pants);for(const l of [p.legL,p.legR])l.children[0].material=m;p.parts.pm=m}
+  setHat(p,look.hat||'none');
+}
+const myLook=i=>({shirt:save.skins.shirt||HUMAN_SHIRTS[(i||0)%HUMAN_SHIRTS.length],pants:save.skins.pants,hat:save.skins.hat,plane:save.skins.plane});
+const lookStr=()=>[save.skins.shirt||'',save.skins.pants||'',save.skins.hat,save.skins.plane].join('|');
+function parseLook(str,i){
+  const a=String(str||'').split('|'),o={shirt:HUMAN_SHIRTS[(i||0)%HUMAN_SHIRTS.length],pants:null,hat:'none',plane:'stealth'};
+  if(HEX.test(a[0]))o.shirt=a[0];if(HEX.test(a[1]))o.pants=a[1];if(HATS[a[2]])o.hat=a[2];if(PLANE_SKINS[a[3]])o.plane=a[3];return o;
+}
+function lookOf(sid,i){if(NET&&sid===NET.mySid)return myLook(i);const e=ents()[sid];return parseLook(e&&e.lk,i)}
 const FWD=new T.Vector3(),RIGHTX=new T.Vector3(),UPY=new T.Vector3(0,1,0),tmp=new T.Vector3(),tmp2=new T.Vector3();
 function spawnPlane(){
   const side=ri(0,3),o=plane.obj;
   const pts=[[-200,H/2],[W+200,H/2],[W/2,-200],[W/2,H+200]];
   o.position.set(pts[side][0],420,pts[side][1]);o.quaternion.identity();o.lookAt(W/2,420,H/2);
-  plane.speed=170;G.thr=.5;o.visible=G.role==='bomber';G.planeHP=100;
+  plane.speed=170;G.thr=.5;o.visible=G.role==='bomber';G.planeHP=100;applyPlaneSkin(o.children[0],save.skins.plane);
 }
 const aim={x:0,z:0,ok:false,t:0};
 function updatePlane(dt){
@@ -2038,7 +2218,7 @@ cv.addEventListener('wheel',e=>{if(G.phase==='play'&&G.role==='bomber'){e.preven
 // It shares people/planes as room state ~8 times a second and sends one-off happenings as batched events.
 // Everyone else sends their own position (or plane pose) plus inputs: bomb drops, talk, items, shots.
 const MPK='pk_live_3990fd898cec63b6326b4469e258c63b054f99287edea452',MPWS='wss://live.multiplayeragent.com',MPAPI='https://api.multiplayeragent.com';
-const HOSTED_URL='https://spiritoverelmwood5681.play.multiplayeragent.com/';
+const HOSTED_URL='https://spirit-over-elmwood.vercel.app/';
 const HUMAN_SHIRTS=['#ff9f1c','#00d1ff','#ff4fd8','#b6ff3b','#f5f5f5','#a77bff','#ff6b6b','#3dffb0'];
 let NET=null,LOBBY=null;
 const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
@@ -2079,7 +2259,7 @@ function hostSnapshot(){
   try{NET.mp.setShared('pp',pp);NET.mp.setShared('g',JSON.stringify({t:r1(G.time),a:r1(G.arm),s:[G.stats.found,G.stats.escaped,G.stats.total]}));NET.mp.setShared('air',JSON.stringify(air.slice(0,6)))}catch(e){}
 }
 function netSendOwn(){
-  const o={nick:NET.nick};
+  const o={nick:NET.nick,lk:lookStr()};
   if(NET.inGame&&G.phase==='play'){
     if(G.role==='bomber'){if(G.planeDown>0)o.pd=1;else{const p=plane.obj.position,q=plane.obj.quaternion;Object.assign(o,{pd:0,px:r1(p.x),py:r1(p.y),pz:r1(p.z),qx:+q.x.toFixed(3),qy:+q.y.toFixed(3),qz:+q.z.toFixed(3),qw:+q.w.toFixed(3)})}}
     else if(player&&player.alive&&!player.escaped){o.x=r1(player.x);o.z=r1(player.y)}
@@ -2091,7 +2271,7 @@ function netVisuals(dt){
   if(NET.inGame&&G.phase==='play'&&e&&e.pd===0&&e.px!=null){
     tmpv.set(e.px,e.py,e.pz);tmpq.set(e.qx,e.qy,e.qz,e.qw);
     if(!hbMesh.visible){hbMesh.position.copy(tmpv);hbMesh.quaternion.copy(tmpq)}
-    hbMesh.visible=true;const k=Math.min(1,dt*10);hbMesh.position.lerp(tmpv,k);hbMesh.quaternion.slerp(tmpq,k);
+    hbMesh.visible=true;applyPlaneSkin(hbMesh,parseLook(e.lk).plane);const k=Math.min(1,dt*10);hbMesh.position.lerp(tmpv,k);hbMesh.quaternion.slerp(tmpq,k);
   }else hbMesh.visible=false;
 }
 function netTick(dt){
@@ -2197,7 +2377,7 @@ function netPersonFromRoster(r){
   const p={x:W/2,y:H/2,vx:0,vy:0,dir:0,alive:true,escaped:false,isPlayer:false,remote:true,name:String(r[0]).slice(0,14),
     shirt:sc>=100?HUMAN_SHIRTS[(sc-100)%HUMAN_SHIRTS.length]:SHIRTS[sc%SHIRTS.length],skin:SKIN[r[2]|0]||SKIN[0],pants:PANTS[r[3]|0]||PANTS[0],voice:+r[4]||300,sid:r[5]||null,
     bob:rand(0,6),deadT:0,fear:0,revealT:0,wounded:false,bleedT:0,state:'move',path:[],netX:null,netY:null,body:null};
-  buildPersonMesh(p);return p;
+  buildPersonMesh(p);if(p.sid)applyLook(p,lookOf(p.sid,sc>=100?sc-100:0));return p;
 }
 function clientStartRound(meta){
   NET.rid=meta.rid;NET.inGame=true;NET.roundBomber=meta.bomber||null;NET.lastPP=NET.lastG=NET.lastAir=null;NET.air=[];
@@ -2374,7 +2554,7 @@ async function netConnect(code,asHost,srvName,priv){
   mp.onLeave(id=>{if(!NET||NET.mp!==mp)return;if(!NET.isHost&&id===NET.hostSid)netAbort('The server owner left, so the server closed.');else if(NET.isHost)hostPlayerLeft(id)});
   if(mp.onDisconnect)mp.onDisconnect(()=>banner('Reconnecting…','','var(--amber)',3));
   if(mp.onReconnect)mp.onReconnect(()=>banner('Reconnected','','var(--ok)',1.2));
-  try{mp.me.set({nick})}catch(e){}
+  try{mp.me.set({nick,lk:lookStr()})}catch(e){}
   if(asHost){try{mp.setShared('host',mp.sessionId);mp.setShared('srv',NET.srv)}catch(e){}netWriteMeta('lobby');await lobbyConnect();lobbyAdvertise()}
   else lobbyClose();
   onStatus('');showNetLobby();
@@ -2414,9 +2594,9 @@ $('nlNpc').addEventListener('change',e=>{if(NET&&NET.isHost){NET.npc=e.target.va
 // ---------- menus ----------
 function begin(role='bomber'){audioInit();G.round=1;G.role=role;G.score=0;startRound()}
 function showView(id){
-  for(const v of ['mHome','mShop','mHow','mSettings','mOnline'])$(v).hidden=v!==id;
+  for(const v of ['mHome','mShop','mHow','mSettings','mOnline','mSkins'])$(v).hidden=v!==id;
   $('mCash').textContent='$'+save.money;
-  if(id==='mShop')renderShop();if(id==='mHome')renderHome();
+  if(id==='mShop')renderShop();if(id==='mSkins')openSkins();if(id==='mHome')renderHome();
   if(id==='mOnline')openOnline();else if(!NET)lobbyClose();
 }
 function renderHome(){
@@ -2440,6 +2620,98 @@ function renderShop(){
     });
   }
 }
+// ----- skins screen -----
+let pv=null,pvShow={kind:'plane',id:null};
+function initPreview(){
+  if(pv)return pv;
+  const cv=$('skinPrev');let r;
+  try{r=new T.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){return null}
+  r.setPixelRatio(Math.min(2,window.devicePixelRatio||1));
+  const sc=new T.Scene(),cam=new T.PerspectiveCamera(32,2,1,500);
+  sc.add(new T.HemisphereLight('#c8d4ff','#3a3026',1.0));const dl=new T.DirectionalLight('#ffe6c8',.9);dl.position.set(30,60,40);sc.add(dl);
+  const wing=buildWing();sc.add(wing);
+  const dummy={shirt:'#ff9f1c',pants:PANTS[0],skin:SKIN[0]};buildPersonMesh(dummy);sc.add(dummy.g);dummy.heat.visible=false;
+  pv={r,sc,cam,wing,dummy,a:.6};return pv;
+}
+function previewPlane(id){pvShow={kind:'plane',id}}
+function previewLook(over){pvShow={kind:'look',over:over||null}}
+function renderSkinPreview(dt){
+  if(!pv||$('mSkins').hidden||$('menu').hidden)return;
+  const cv=$('skinPrev'),w=cv.clientWidth|0,h=cv.clientHeight|0;if(!w||!h)return;
+  if(cv.width!==Math.round(w*pv.r.getPixelRatio())){pv.r.setSize(w,h,false);pv.cam.aspect=w/h;pv.cam.updateProjectionMatrix()}
+  pv.a+=dt*.6;
+  if(pvShow.kind==='plane'){
+    pv.wing.visible=true;pv.dummy.g.visible=false;applyPlaneSkin(pv.wing,pvShow.id||save.skins.plane);
+    pv.wing.rotation.set(0,pv.a,Math.sin(pv.a*1.3)*.12);pv.cam.position.set(0,50,92);pv.cam.lookAt(0,-2,0);
+    $('prevCap').textContent=(PLANE_SKINS[pvShow.id||save.skins.plane]||PLANE_SKINS.stealth).name;
+  }else{
+    const l=Object.assign(myLook(0),pvShow.over||{}),d=pv.dummy;
+    if(!save.skins.shirt&&!(pvShow.over&&pvShow.over.shirt))l.shirt='#ff9f1c';
+    if(!l.pants)l.pants=PANTS[0];
+    if(d.lk!==l.shirt+l.pants+l.hat){d.lk=l.shirt+l.pants+l.hat;applyLook(d,l)}
+    pv.wing.visible=false;d.g.visible=true;d.g.rotation.set(0,Math.sin(pv.a*.8)*.9,0);d.g.position.set(0,0,0);
+    pv.cam.position.set(0,8.5,22);pv.cam.lookAt(0,6.3,0);
+    $('prevCap').textContent=(HATS[l.hat]||HATS.none).name+' · '+(save.skins.shirt||pvShow.over&&pvShow.over.shirt?'custom shirt':'team shirt online');
+  }
+  pv.r.render(pv.sc,pv.cam);
+}
+function skinBtn(label,disabled,onClick,aria){const b=document.createElement('button');b.className='btn';b.textContent=label;b.disabled=!!disabled;if(aria)b.setAttribute('aria-label',aria);b.addEventListener('click',e=>{e.stopPropagation();onClick()});return b}
+function buySkin(cost,fn){if(save.money<cost)return false;audioInit();save.money-=cost;fn();persist();tone(700,1100,.1,.06);return true}
+function skinCard(kind,id,inShop){
+  const own=ownsSkin(kind,id),it=kind==='plane'?PLANE_SKINS[id]:HATS[id],on=kind==='plane'?save.skins.plane===id:save.skins.hat===id;
+  const price=kind==='plane'?SKIN_PRICE.plane:(it.holiday?SKIN_PRICE.holidayHat:it.price);
+  const c=document.createElement('div');c.className='skin'+(on?' on':'');c.tabIndex=0;
+  const b=document.createElement('b');b.textContent=it.name;
+  const chips=document.createElement('div');chips.className='chips';
+  const cols=kind==='plane'?[it.b,it.t,it.u,...(it.l||[]).slice(0,2)]:[...new Set(it.p.map(q=>q[1]))].slice(0,4).map(x=>x==='S'?(save.skins.shirt||'#ff9f1c'):x);
+  for(const col of cols){const i=document.createElement('i');i.style.background=col;chips.appendChild(i)}
+  const sub=document.createElement('span');sub.className='small';sub.textContent=kind==='plane'?'Plane':(it.holiday?'Holiday hat':'Hat');
+  const show=()=>kind==='plane'?previewPlane(id):previewLook({hat:id});
+  c.addEventListener('click',show);c.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show()}});
+  let act;
+  if(on)act=skinBtn('Equipped',true,()=>{});
+  else if(own)act=skinBtn('Equip',false,()=>{if(kind==='plane')save.skins.plane=id;else save.skins.hat=id;persist();show();renderSkins()},'Equip '+it.name);
+  else if(price===0)act=skinBtn('Equip',false,()=>{save.skins.hat=id;persist();renderSkins()});
+  else act=skinBtn('$'+price,save.money<price,()=>{if(buySkin(price,()=>{save.skins.owned[kind].push(id);if(kind==='plane')save.skins.plane=id;else save.skins.hat=id})){show();renderSkins()}},'Buy '+it.name+' for $'+price);
+  c.append(b,chips,sub,act);return c;
+}
+function swatch(kind,col,price){
+  const owned=col==null||(kind==='shirt'?col===LOOK_SHIRTS[0]:col===LOOK_PANTS[0])||save.skins.owned[kind].includes(col);
+  const cur=save.skins[kind]??null,on=cur===col||(col===LOOK_PANTS[0]&&kind==='pants'&&cur==null);
+  const b=document.createElement('button');b.className='sw'+(on?' on':'');
+  b.style.background=col==null?'linear-gradient(135deg,#ff9f1c,#00d1ff 50%,#ff4fd8)':col;
+  b.textContent=col==null?'Team':owned?'':'$'+price;
+  b.setAttribute('aria-label',(col==null?'Team colour':kind+' '+col)+(owned?'':' · buy for $'+price)+(on?' · equipped':''));
+  if(!owned&&save.money<price)b.classList.add('locked');
+  b.addEventListener('click',()=>{
+    const pick=()=>{save.skins[kind]=(kind==='pants'&&col===LOOK_PANTS[0])?null:col;persist()};
+    if(owned)pick();else if(!buySkin(price,()=>{save.skins.owned[kind].push(col);pick()})){$('skinMsg').textContent='You need $'+price+' for that colour. Win rounds to earn cash.';return}
+    $('skinMsg').textContent='';previewLook();renderSkins();
+  });
+  return b;
+}
+function renderSkins(){
+  $('mCash').textContent='$'+save.money;
+  const m=curMonth(),hd=HOLIDAYS[m],items=holidayItems(),missing=items.filter(([k,id])=>!ownsSkin(k,id));
+  $('holLbl').textContent=MONTHS[m]+' bundle';$('holName').textContent=hd.h;
+  if(monthOverride!=null)$('holLeft').textContent='Test month';
+  else{const now=new Date(),end=new Date(now.getFullYear(),now.getMonth()+1,1),d=Math.ceil((end-now)/864e5);$('holLeft').textContent='Leaves the shop in '+d+' day'+(d===1?'':'s')+'. Anything you buy is yours to keep.'}
+  const hb=$('holBundle');
+  if(!missing.length){hb.textContent='Bundle owned';hb.disabled=true}
+  else{const full=missing.length===items.length,cost=full?SKIN_PRICE.bundle:missing.reduce((s,[k])=>s+(k==='plane'?SKIN_PRICE.plane:SKIN_PRICE.holidayHat),0);
+    hb.textContent=(full?'Buy all 4 · $':'Buy the rest · $')+cost;hb.disabled=save.money<cost;hb.dataset.cost=cost}
+  const hg=$('holGrid');hg.textContent='';for(const [k,id] of items)hg.appendChild(skinCard(k,id,true));
+  const pg=$('planeGrid');pg.textContent='';for(const id of save.skins.owned.plane)pg.appendChild(skinCard('plane',id));
+  const sr=$('shirtRow');sr.textContent='';sr.appendChild(swatch('shirt',null,0));for(const c of LOOK_SHIRTS)sr.appendChild(swatch('shirt',c,SKIN_PRICE.shirt));
+  const pr=$('pantsRow');pr.textContent='';for(const c of LOOK_PANTS)pr.appendChild(swatch('pants',c,SKIN_PRICE.pants));
+  const hg2=$('hatGrid');hg2.textContent='';
+  for(const id in HATS){const h=HATS[id];if(h.holiday&&!ownsSkin('hat',id))continue;hg2.appendChild(skinCard('hat',id))}
+}
+function openSkins(){initPreview();if(pvShow.kind==='plane'&&!pvShow.id)pvShow.id=save.skins.plane;renderSkins()}
+$('holBundle').addEventListener('click',()=>{
+  const missing=holidayItems().filter(([k,id])=>!ownsSkin(k,id)),cost=+$('holBundle').dataset.cost||0;if(!missing.length)return;
+  if(buySkin(cost,()=>{for(const [k,id] of missing)save.skins.owned[k].push(id);const fp=missing.find(x=>x[0]==='plane');if(fp)save.skins.plane=fp[1]})){const fp=missing.find(x=>x[0]==='plane');previewPlane(fp?fp[1]:save.skins.plane);renderSkins()}
+});
 let shopFrom='menu';
 function openShop(from){shopFrom=from;$('summary').hidden=true;$('menu').hidden=false;showView('mShop')}
 function togglePause(){
@@ -2479,11 +2751,11 @@ showView('mHome');
 
 // ---------- boot: the neighborhood turns slowly behind the menu ----------
 namePool=shuffle(NAMES.slice());M=genMap();buildWorld();for(let i=0;i<12;i++)people.push(makePerson('ai'));plane.obj.visible=false;
-window.spiritDebug={G,aiPlane,ai,storm,get wingmen(){return wingmen},get map(){return M},get gibs(){return gibs},get wallSplats(){return wallSplats},get people(){return people},get player(){return player},get heli(){return heli},plane,camera,get NET(){return NET},step(n=60,dt=1/30){for(let i=0;i<n;i++){update(dt);if(NET)netTick(dt);updateCamera(dt)}renderer.render(scene,camera);drawOverlay();updateLabels();if(G.phase==='play')updateHud(0)},crash,boomAt:(x,z,wi)=>detonate({x,z,y:0,r:WEAPONS[wi].r,w:WEAPONS[wi],owner:'ai'})};
+window.spiritDebug={previewLook,previewPlane,parseLook,applyLook,lookStr,setThermal,setMonth(m){monthOverride=m;if(!$('mSkins').hidden)renderSkins()},get skins(){return save.skins},applyPlaneSkin,G,aiPlane,ai,storm,get wingmen(){return wingmen},get map(){return M},get gibs(){return gibs},get wallSplats(){return wallSplats},get people(){return people},get player(){return player},get heli(){return heli},plane,camera,get NET(){return NET},step(n=60,dt=1/30){for(let i=0;i<n;i++){update(dt);if(NET)netTick(dt);updateCamera(dt)}renderer.render(scene,camera);drawOverlay();updateLabels();if(G.phase==='play')updateHud(0)},crash,boomAt:(x,z,wi)=>detonate({x,z,y:0,r:WEAPONS[wi].r,w:WEAPONS[wi],owner:'ai'})};
 let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000);last=now;
-  try{update(dt);if(NET)netTick(dt);updateCamera(dt);renderer.render(scene,camera);drawOverlay();updateLabels();if(G.phase==='play')updateHud(dt)}catch(err){console.error(err)}
+  try{update(dt);if(NET)netTick(dt);updateCamera(dt);renderer.render(scene,camera);drawOverlay();updateLabels();renderSkinPreview(dt);if(G.phase==='play')updateHud(dt)}catch(err){console.error(err)}
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
