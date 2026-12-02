@@ -1368,11 +1368,19 @@ function updatePlane(dt){
   // stick inputs ease in and out instead of snapping to full rate, so a quick tap is a small correction
   const ci=plane.ci||(plane.ci={p:0,r:0,y:0}),ease=Math.min(1,dt*4.5),fs=.75+.25*save.sens;
   ci.p+=(pitch-ci.p)*ease;ci.r+=(roll-ci.r)*ease;ci.y+=(yaw-ci.y)*ease;
+  // no loops or rolling inverted: holding pull-up used to carry the plane over the top and point it back the way it came
+  o.getWorldDirection(FWD);RIGHTX.set(1,0,0).applyQuaternion(o.quaternion);
+  if((FWD.y>.8&&ci.p>0)||(FWD.y<-.8&&ci.p<0))ci.p=0;
+  if((RIGHTX.y>.88&&ci.r>0)||(RIGHTX.y<-.88&&ci.r<0))ci.r=0;
   o.rotateX(-ci.p*.85*fs*dt);o.rotateZ(ci.r*1.6*fs*dt);o.rotateY(ci.y*.45*fs*dt);
   if(G.mode==='storm'&&storm.interf>0){o.rotateZ(Math.sin(performance.now()/90)*1.4*dt);o.rotateX(Math.sin(performance.now()/130)*.5*dt)}
   RIGHTX.set(1,0,0).applyQuaternion(o.quaternion);
   if(!roll)o.rotateZ(-RIGHTX.y*1.3*dt);
   o.rotateOnWorldAxis(UPY,-RIGHTX.y*1.35*dt);
+  o.getWorldDirection(FWD);
+  // safety net (storm buffeting, crashes into the limits): ease back toward a sane attitude
+  if(FWD.y>.85)o.rotateX(.9*dt);else if(FWD.y<-.85)o.rotateX(-.9*dt);
+  if(tmp.set(0,1,0).applyQuaternion(o.quaternion).y<.2){RIGHTX.set(1,0,0).applyQuaternion(o.quaternion);o.rotateZ((RIGHTX.y>0?-1:1)*2.2*dt)}
   o.getWorldDirection(FWD);
   if(keys.has('r'))G.thr=Math.min(1,G.thr+dt*.6);if(keys.has('f'))G.thr=Math.max(0,G.thr-dt*.6);
   const target=110+G.thr*140;plane.speed+=(target-plane.speed)*.6*dt-FWD.y*55*dt;plane.speed=clamp(plane.speed,80,320);
@@ -2201,7 +2209,9 @@ addEventListener('keydown',e=>{
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>keys.clear());
 cv.addEventListener('contextmenu',e=>e.preventDefault());
-let dragging=false;
+let dragging=false,lockAt=0;
+document.addEventListener('pointerlockchange',()=>{lockAt=performance.now()});
+addEventListener('focus',()=>{lockAt=performance.now()});
 cv.addEventListener('mousedown',e=>{
   audioInit();
   if(G.phase!=='play')return;
@@ -2213,6 +2223,8 @@ cv.addEventListener('mousedown',e=>{
 addEventListener('mouseup',()=>{dragging=false;G.firing=false});
 addEventListener('mousemove',e=>{
   if(G.role!=='person'||G.phase!=='play'||G.paused)return;
+  // browsers sometimes report one huge bogus jump when the mouse gets locked or the window regains focus: skip those
+  if(Math.abs(e.movementX)>400||Math.abs(e.movementY)>400||performance.now()-lockAt<120)return;
   if(document.pointerLockElement===cv||dragging){G.yaw-=e.movementX*.0017*save.sens;G.pitch=clamp(G.pitch-e.movementY*.0017*save.sens,-1.35,1.35)}
 });
 cv.addEventListener('wheel',e=>{if(G.phase==='play'&&G.role==='bomber'){e.preventDefault();G.wsel=(G.wsel+(e.deltaY>0?1:-1)+4)%4}},{passive:false});
